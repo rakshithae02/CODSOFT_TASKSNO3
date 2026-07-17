@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Reel Match — A Recommendation Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,wght@0,400;0,600;1,500&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg: #0F1218;
+    --bg-elev: #171B24;
+    --bg-elev-2: #1D222D;
+    --text: #EDE9E0;
+    --text-dim: #8B93A1;
+    --accent: #E8A33D;      /* marquee amber — content-based */
+    --accent-2: #5FA8A0;    /* projector teal — collaborative */
+    --accent-3: #C97B84;    /* hybrid rose */
+    --line: #262B36;
+    --radius: 10px;
+    --shadow: 0 20px 50px -20px rgba(0,0,0,.6);
+  }
+  *{box-sizing:border-box;}
+  html{scroll-behavior:smooth;}
+  body{
+    margin:0;
+    background:
+      radial-gradient(ellipse 900px 500px at 15% -10%, rgba(232,163,61,.08), transparent 60%),
+      radial-gradient(ellipse 900px 500px at 90% 0%, rgba(95,168,160,.07), transparent 55%),
+      var(--bg);
+    color:var(--text);
+    font-family:'Inter',sans-serif;
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+  }
+  h1,h2,h3{font-family:'Fraunces',serif; margin:0;}
+  .mono{font-family:'IBM Plex Mono',monospace; font-variant-numeric:tabular-nums;}
+  a{color:var(--accent);}
+  :focus-visible{outline:2px solid var(--accent); outline-offset:3px; border-radius:4px;}
+
+  /* ---------- sprocket strip ---------- */
+  .sprocket{
+    height:14px;
+    background-image: radial-gradient(circle, var(--bg) 3.2px, transparent 3.4px);
+    background-size: 22px 14px;
+    background-position: 8px center;
+    background-color: var(--line);
+    opacity:.55;
+  }
+
+  /* ---------- header / marquee ---------- */
+  header.marquee{
+    padding: 40px 6vw 0;
+    max-width:1180px;
+    margin:0 auto;
+  }
+  .eyebrow{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:12px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--text-dim);
+    display:flex;
+    align-items:center;
+    gap:10px;
+    margin-bottom:14px;
+  }
+  .eyebrow::before{
+    content:"";
+    width:7px;height:7px;border-radius:50%;
+    background:var(--accent);
+    box-shadow:0 0 10px var(--accent);
+  }
+  h1.title{
+    font-size: clamp(38px, 6vw, 68px);
+    font-weight:600;
+    line-height:1.02;
+    letter-spacing:-.01em;
+  }
+  h1.title em{
+    font-style:italic;
+    font-weight:500;
+    color:var(--accent);
+  }
+  p.lede{
+    max-width:56ch;
+    color:var(--text-dim);
+    font-size:16px;
+    line-height:1.6;
+    margin-top:16px;
+  }
+  header.marquee .sprocket{ margin-top:32px; border-radius:3px; }
+
+  /* ---------- mode switch ---------- */
+  .switch-row{
+    max-width:1180px;
+    margin: 26px auto 0;
+    padding: 0 6vw;
+    display:flex;
+    gap:8px;
+    flex-wrap:wrap;
+  }
+  .switch{
+    font-family:'IBM Plex Mono',monospace;
+    font-size:13px;
+    letter-spacing:.03em;
+    padding:11px 18px;
+    background:var(--bg-elev);
+    border:1px solid var(--line);
+    color:var(--text-dim);
+    border-radius:999px;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    gap:8px;
+    transition:all .18s ease;
+  }
+  .switch .dot{width:7px;height:7px;border-radius:50%;background:var(--line);transition:all .18s ease;}
+  .switch:hover{color:var(--text); border-color:#38404f;}
+  .switch.active[data-mode="content"]{ color:#0F1218; background:var(--accent); border-color:var(--accent);}
+  .switch.active[data-mode="content"] .dot{background:#0F1218;}
+  .switch.active[data-mode="collab"]{ color:#0F1218; background:var(--accent-2); border-color:var(--accent-2);}
+  .switch.active[data-mode="collab"] .dot{background:#0F1218;}
+  .switch.active[data-mode="hybrid"]{ color:#0F1218; background:var(--accent-3); border-color:var(--accent-3);}
+  .switch.active[data-mode="hybrid"] .dot{background:#0F1218;}
+
+  /* ---------- panels ---------- */
+  main{max-width:1180px; margin:0 auto; padding: 34px 6vw 20px;}
+  .panel{display:none; animation: fadein .35s ease;}
+  .panel.active{display:block;}
+  @keyframes fadein{ from{opacity:0; transform:translateY(6px);} to{opacity:1; transform:translateY(0);} }
+
+  .panel-head{
+    display:flex; justify-content:space-between; align-items:flex-end; gap:20px;
+    flex-wrap:wrap; margin-bottom:22px;
+  }
+  .panel-head h2{font-size:26px; font-weight:600;}
+  .panel-head .tag{
+    font-family:'IBM Plex Mono',monospace; font-size:11px; letter-spacing:.1em;
+    text-transform:uppercase; color:var(--text-dim);
+    border:1px solid var(--line); padding:5px 10px; border-radius:6px;
+  }
+
+  .control-bar{
+    background:var(--bg-elev);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    padding:18px;
+    display:flex; gap:14px; flex-wrap:wrap; align-items:flex-end;
+    margin-bottom:20px;
+  }
+  .field{display:flex; flex-direction:column; gap:6px; flex:1; min-width:200px;}
+  .field label{font-size:12px; color:var(--text-dim); letter-spacing:.03em;}
+  select, input[type="text"]{
+    background:var(--bg-elev-2);
+    border:1px solid var(--line);
+    color:var(--text);
+    padding:10px 12px;
+    border-radius:7px;
+    font-family:'Inter',sans-serif;
+    font-size:14px;
+  }
+  .chips{display:flex; flex-wrap:wrap; gap:6px;}
+  .chip{
+    font-size:12px; padding:6px 11px; border-radius:999px;
+    background:var(--bg-elev-2); border:1px solid var(--line); color:var(--text-dim);
+    cursor:pointer; transition:all .15s ease;
+  }
+  .chip.on{ background:var(--accent); color:#0F1218; border-color:var(--accent); font-weight:600;}
+  button.cta{
+    font-family:'Inter',sans-serif; font-weight:600; font-size:14px;
+    background:var(--accent); color:#0F1218; border:none;
+    padding:11px 20px; border-radius:7px; cursor:pointer;
+    transition:transform .12s ease, filter .12s ease;
+  }
+  button.cta:hover{filter:brightness(1.08); transform:translateY(-1px);}
+  button.cta.ghost{background:transparent; border:1px solid var(--line); color:var(--text);}
+  button.cta.teal{background:var(--accent-2);}
+  button.cta.rose{background:var(--accent-3);}
+
+  /* ---------- result grid ---------- */
+  .grid{display:grid; grid-template-columns:repeat(auto-fill, minmax(230px,1fr)); gap:16px;}
+  .film-card{
+    background:var(--bg-elev);
+    border:1px solid var(--line);
+    border-radius:var(--radius);
+    overflow:hidden;
+    box-shadow:var(--shadow);
+    display:flex; flex-direction:column;
+    position:relative;
+  }
+  .poster{
+    height:96px;
+    position:relative;
+    display:flex; align-items:center; padding:0 14px;
+    background: linear-gradient(135deg, var(--poster-a,#333), var(--poster-b,#111));
+  }
+  .poster::before, .poster::after{
+    content:""; position:absolute; top:0; bottom:0; width:12px;
+    background-image: radial-gradient(circle, rgba(15,18,24,.85) 2.6px, transparent 2.8px);
+    background-size: 12px 14px; background-position:center;
+  }
+  .poster::before{left:0;} .poster::after{right:0;}
+  .poster h3{color:#fff; font-size:17px; font-weight:600; line-height:1.15; text-shadow:0 2px 10px rgba(0,0,0,.4); padding:0 8px;}
+  .card-body{padding:14px; display:flex; flex-direction:column; gap:10px; flex:1;}
+  .genres{display:flex; flex-wrap:wrap; gap:5px;}
+  .genre-tag{font-size:11px; color:var(--text-dim); border:1px solid var(--line); padding:3px 8px; border-radius:999px;}
+  .genre-tag.shared{color:var(--accent); border-color:rgba(232,163,61,.4); background:rgba(232,163,61,.08);}
+  .meter-row{display:flex; align-items:center; gap:10px; margin-top:auto;}
+  .meter{flex:1; height:6px; background:var(--bg-elev-2); border-radius:99px; overflow:hidden;}
+  .meter > span{display:block; height:100%; background:var(--accent); width:0%; transition:width .7s cubic-bezier(.2,.8,.2,1);}
+  .meter-row.collab > .meter > span{background:var(--accent-2);}
+  .meter-row.hybrid > .meter > span{background:var(--accent-3);}
+  .pct{font-size:13px; font-weight:600; min-width:40px; text-align:right;}
+  .why{font-size:12px; color:var(--text-dim); line-height:1.4;}
+
+  .empty{
+    border:1px dashed var(--line); border-radius:var(--radius); padding:34px;
+    text-align:center; color:var(--text-dim); font-size:14px;
+  }
+
+  /* ---------- rating widget (collab) ---------- */
+  .rate-list{display:flex; flex-direction:column; gap:2px; border:1px solid var(--line); border-radius:var(--radius); overflow:hidden;}
+  .rate-row{
+    display:flex; align-items:center; justify-content:space-between; gap:12px;
+    padding:12px 16px; background:var(--bg-elev); border-bottom:1px solid var(--line);
+  }
+  .rate-row:last-child{border-bottom:none;}
+  .rate-row .rname{font-size:14px;}
+  .rate-row .rgenres{font-size:11px; color:var(--text-dim); display:block; margin-top:2px;}
+  .frames{display:flex; gap:4px;}
+  .frame{
+    width:22px; height:16px; border-radius:2px; border:1px solid var(--line);
+    background:var(--bg-elev-2); cursor:pointer; transition:all .12s ease;
+  }
+  .frame.on{background:var(--accent-2); border-color:var(--accent-2);}
+  .frame:hover{border-color:var(--accent-2);}
+
+  .neighbor-strip{display:flex; gap:8px; flex-wrap:wrap; margin:16px 0 24px;}
+  .neighbor{
+    font-family:'IBM Plex Mono',monospace; font-size:11px;
+    border:1px solid var(--line); border-radius:6px; padding:6px 10px; color:var(--text-dim);
+  }
+  .neighbor b{color:var(--accent-2);}
+
+  .section-note{font-size:13px; color:var(--text-dim); line-height:1.6; margin-bottom:18px; max-width:70ch;}
+
+  /* ---------- how it works ---------- */
+  details.how{
+    background:var(--bg-elev); border:1px solid var(--line); border-radius:var(--radius);
+    padding:16px 18px; margin-top:36px;
+  }
+  details.how summary{cursor:pointer; font-weight:600; font-size:14px; list-style:none; display:flex; align-items:center; gap:8px;}
+  details.how summary::-webkit-details-marker{display:none;}
+  details.how summary::before{content:"▸"; color:var(--accent); transition:transform .15s ease;}
+  details.how[open] summary::before{transform:rotate(90deg);}
+  .how-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:16px; margin-top:16px;}
+  .how-card h4{font-size:13px; margin:0 0 6px; color:var(--text);}
+  .how-card p{font-size:12.5px; color:var(--text-dim); line-height:1.6; margin:0;}
+
+  footer{
+    text-align:center; padding:40px 6vw 50px; color:var(--text-dim); font-size:12px;
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    *{animation-duration:0.001s !important; transition-duration:0.001s !important;}
+  }
+</style>
+</head>
+<body>
+
+<header class="marquee">
+  <div class="eyebrow">Recommendation Engine · Playing Now</div>
+  <h1 class="title">Reel <em>Match</em></h1>
+  <p class="lede">Pick a film you love and we'll read its genre DNA — or rate a few titles and we'll find viewers with taste like yours. Three engines, one screening room.</p>
+  <div class="sprocket"></div>
+</header>
+
+<nav class="switch-row" role="tablist" aria-label="Recommendation mode">
+  <button class="switch active" data-mode="content" role="tab" aria-selected="true"><span class="dot"></span>Content-Based</button>
+  <button class="switch" data-mode="collab" role="tab" aria-selected="false"><span class="dot"></span>Collaborative</button>
+  <button class="switch" data-mode="hybrid" role="tab" aria-selected="false"><span class="dot"></span>Hybrid</button>
+</nav>
+
+<main>
+
+  <!-- ============ CONTENT-BASED PANEL ============ -->
+  <section class="panel active" id="panel-content">
+    <div class="panel-head">
+      <h2>Because you liked…</h2>
+      <span class="tag">Genre cosine similarity</span>
+    </div>
+    <p class="section-note">Every film is represented as a vector of its genres. We measure the angle between your pick and every other film in the catalog — the smaller the angle, the closer the match.</p>
+
+    <div class="control-bar">
+      <div class="field">
+        <label for="content-select">Pick a film</label>
+        <select id="content-select"></select>
+      </div>
+      <div class="field" style="flex:2;">
+        <label>Filter catalog by genre</label>
+        <div class="chips" id="genre-chips"></div>
+      </div>
+      <button class="cta" id="content-btn">Find matches</button>
+      <button class="cta ghost" id="content-surprise">Surprise me</button>
+    </div>
+
+    <div class="grid" id="content-results"></div>
+  </section>
+
+  <!-- ============ COLLABORATIVE PANEL ============ -->
+  <section class="panel" id="panel-collab">
+    <div class="panel-head">
+      <h2>Rate a few, get personal picks</h2>
+      <span class="tag">User-based collaborative filtering</span>
+    </div>
+    <p class="section-note">Rate at least 3 films below. We compare your taste against 8 sample viewers in our screening log, borrow opinions from whoever's closest to you, and predict how you'd rate everything you haven't seen yet.</p>
+
+    <div class="rate-list" id="rate-list"></div>
+
+    <div style="display:flex; gap:10px; margin-top:16px; flex-wrap:wrap;">
+      <button class="cta teal" id="collab-btn">Get personalized picks</button>
+      <button class="cta ghost" id="collab-reset">Clear ratings</button>
+      <span class="mono" id="rate-count" style="align-self:center; font-size:12px; color:var(--text-dim);">0 rated</span>
+    </div>
+
+    <div id="neighbor-strip" class="neighbor-strip"></div>
+    <div class="grid" id="collab-results"></div>
+  </section>
+
+  <!-- ============ HYBRID PANEL ============ -->
+  <section class="panel" id="panel-hybrid">
+    <div class="panel-head">
+      <h2>Best of both projectors</h2>
+      <span class="tag">Blended score</span>
+    </div>
+    <p class="section-note">Choose an anchor film and — if you've rated titles in the Collaborative tab — we'll blend genre similarity with your predicted ratings from similar viewers. No ratings yet? We'll lean on content alone and tell you so.</p>
+
+    <div class="control-bar">
+      <div class="field">
+        <label for="hybrid-select">Anchor film</label>
+        <select id="hybrid-select"></select>
+      </div>
+      <div class="field">
+        <label for="hybrid-weight">Weight: content vs. collaborative</label>
+        <input type="range" id="hybrid-weight" min="0" max="100" value="50">
+      </div>
+      <button class="cta rose" id="hybrid-btn">Blend recommendations</button>
+    </div>
+    <div class="mono" id="hybrid-note" style="font-size:12px; color:var(--text-dim); margin-bottom:16px;"></div>
+    <div class="grid" id="hybrid-results"></div>
+  </section>
+
+  <details class="how">
+    <summary>How each engine actually works</summary>
+    <div class="how-grid">
+      <div class="how-card">
+        <h4>Content-Based Filtering</h4>
+        <p>Builds a 0/1 vector per film across every genre in the catalog, then ranks other films by cosine similarity to your chosen film's vector. Works instantly on a single data point and never suffers a cold start — but it can't discover taste outside the genres you already like.</p>
+      </div>
+      <div class="how-card">
+        <h4>Collaborative Filtering</h4>
+        <p>Treats your ratings as a vector, compares it to 8 sample viewers via cosine similarity on films you both rated, then predicts your score for unseen films as a similarity-weighted average of what your nearest neighbors thought. Needs a handful of ratings to work, but can surprise you with picks outside your usual genres.</p>
+      </div>
+      <div class="how-card">
+        <h4>Hybrid Blend</h4>
+        <p>Takes a weighted average of the content-based score and the collaborative prediction (normalized to the same 0–1 scale) so a thin ratings history is padded by genre logic, and a rich one overrides it.</p>
+      </div>
+    </div>
+  </details>
+
+</main>
+
+<footer>Reel Match · a small demo of three recommendation strategies · built for learning, not licensing</footer>
+
+<script>
+/* =========================================================================
+   DATA
+   ========================================================================= */
+const MOVIES = {
+  "The Matrix":      { genres:["Action","Sci-Fi","Thriller"] },
+  "John Wick":        { genres:["Action","Thriller","Crime"] },
+  "Inception":        { genres:["Action","Sci-Fi","Thriller","Mystery"] },
+  "The Notebook":     { genres:["Romance","Drama"] },
+  "Titanic":          { genres:["Romance","Drama","History"] },
+  "The Hangover":     { genres:["Comedy"] },
+  "Superbad":         { genres:["Comedy","Coming-of-age"] },
+  "Interstellar":     { genres:["Sci-Fi","Drama","Adventure"] },
+  "Gravity":          { genres:["Sci-Fi","Thriller","Adventure"] },
+  "The Conjuring":    { genres:["Horror","Thriller"] },
+  "Get Out":          { genres:["Horror","Thriller","Mystery"] },
+  "The Dark Knight":  { genres:["Action","Crime","Thriller"] },
+  "Pulp Fiction":     { genres:["Crime","Drama"] },
+  "La La Land":       { genres:["Romance","Drama","Musical"] },
+  "Coco":             { genres:["Animation","Adventure","Family"] },
+  "Whiplash":         { genres:["Drama","Music"] },
+};
+
+// Sparse sample viewer ratings (1-5) for collaborative filtering
+const USERS = {
+  "Nadia": {"The Matrix":5,"John Wick":5,"Inception":5,"Gravity":4,"Interstellar":4,"Titanic":2,"The Hangover":3},
+  "Marcus":{"John Wick":5,"The Dark Knight":5,"Pulp Fiction":4,"The Matrix":4,"Get Out":3,"The Notebook":1},
+  "Priya": {"The Notebook":5,"Titanic":5,"La La Land":5,"Coco":4,"Whiplash":3,"John Wick":1,"The Conjuring":1},
+  "Tom":   {"The Hangover":5,"Superbad":5,"Coco":4,"La La Land":3,"The Matrix":2,"Titanic":2},
+  "Elena": {"The Conjuring":5,"Get Out":5,"Inception":4,"Gravity":4,"Pulp Fiction":3,"The Hangover":2},
+  "Jae":   {"Interstellar":5,"Gravity":5,"The Matrix":4,"Inception":5,"Whiplash":3,"Superbad":2},
+  "Sofia": {"La La Land":5,"Whiplash":5,"Coco":4,"The Notebook":4,"Titanic":4,"John Wick":1},
+  "Leo":   {"Pulp Fiction":5,"The Dark Knight":5,"John Wick":4,"Get Out":4,"The Notebook":2,"La La Land":2},
+};
+
+const ALL_GENRES = Array.from(new Set(Object.values(MOVIES).flatMap(m=>m.genres))).sort();
+const ALL_TITLES = Object.keys(MOVIES);
+
+/* poster gradient per title (deterministic hash -> hue) */
+function hueFor(title){
+  let h=0; for(const c of title) h=(h*31 + c.charCodeAt(0))%360;
+  return h;
+}
+function posterStyle(title){
+  const h = hueFor(title);
+  return `--poster-a:hsl(${h} 55% 30%); --poster-b:hsl(${(h+40)%360} 60% 14%);`;
+}
+
+/* =========================================================================
+   MATH HELPERS
+   ========================================================================= */
+function toGenreVector(title){
+  const set = new Set(MOVIES[title].genres);
+  return ALL_GENRES.map(g => set.has(g) ? 1 : 0);
+}
+function cosine(a,b){
+  let dot=0, ma=0, mb=0;
+  for(let i=0;i<a.length;i++){ dot+=a[i]*b[i]; ma+=a[i]*a[i]; mb+=b[i]*b[i]; }
+  if(ma===0||mb===0) return 0;
+  return dot/(Math.sqrt(ma)*Math.sqrt(mb));
+}
+
+function contentRecommend(title, topN=6){
+  const target = toGenreVector(title);
+  const targetGenres = new Set(MOVIES[title].genres);
+  return ALL_TITLES.filter(t=>t!==title).map(t=>{
+    const sim = cosine(target, toGenreVector(t));
+    const shared = MOVIES[t].genres.filter(g=>targetGenres.has(g));
+    return {title:t, score:sim, shared};
+  }).sort((a,b)=>b.score-a.score).slice(0,topN);
+}
+
+/* user-based collaborative filtering: predict rating for unrated films
+   using cosine similarity computed over co-rated items */
+function userSimilarity(ratingsA, ratingsB){
+  const shared = Object.keys(ratingsA).filter(k => k in ratingsB);
+  if(shared.length < 2) return {sim:0, shared:shared.length};
+  const a = shared.map(k=>ratingsA[k]);
+  const b = shared.map(k=>ratingsB[k]);
+  return {sim: cosine(a,b), shared: shared.length};
+}
+
+function collaborativeRecommend(myRatings, topN=6){
+  const neighbors = Object.entries(USERS).map(([name, ratings])=>{
+    const {sim, shared} = userSimilarity(myRatings, ratings);
+    return {name, sim, shared, ratings};
+  }).filter(n=>n.sim>0).sort((a,b)=>b.sim-a.sim);
+
+  const unrated = ALL_TITLES.filter(t=>!(t in myRatings));
+  const predictions = unrated.map(title=>{
+    let num=0, den=0, supporters=0;
+    for(const n of neighbors){
+      if(title in n.ratings){
+        num += n.sim * n.ratings[title];
+        den += n.sim;
+        supporters++;
+      }
+    }
+    const predicted = den>0 ? num/den : 0;
+    return {title, score: predicted/5, rawPredicted:predicted, supporters};
+  }).filter(p=>p.supporters>0)
+    .sort((a,b)=>b.score-a.score)
+    .slice(0,topN);
+
+  return {predictions, neighbors: neighbors.slice(0,4)};
+}
+
+/* =========================================================================
+   RENDER HELPERS
+   ========================================================================= */
+function genreTagsHTML(genres, sharedSet){
+  return genres.map(g=>`<span class="genre-tag ${sharedSet && sharedSet.has(g)?'shared':''}">${g}</span>`).join('');
+}
+
+function filmCard({title, pct, meterClass, why, sharedGenres}){
+  const shared = new Set(sharedGenres||[]);
+  return `
+    <div class="film-card">
+      <div class="poster" style="${posterStyle(title)}"><h3>${title}</h3></div>
+      <div class="card-body">
+        <div class="genres">${genreTagsHTML(MOVIES[title].genres, shared)}</div>
+        <div class="why">${why}</div>
+        <div class="meter-row ${meterClass}">
+          <div class="meter"><span style="width:0%" data-target="${pct}"></span></div>
+          <div class="pct mono">${pct}%</div>
+        </div>
+      </div>
+    </div>`;
+}
+
+function animateMeters(container){
+  requestAnimationFrame(()=>{
+    container.querySelectorAll('.meter > span').forEach(el=>{
+      el.style.width = el.dataset.target + '%';
+    });
+  });
+}
+
+/* =========================================================================
+   CONTENT-BASED PANEL
+   ========================================================================= */
+const contentSelect = document.getElementById('content-select');
+const genreChips = document.getElementById('genre-chips');
+const contentResults = document.getElementById('content-results');
+let activeGenres = new Set();
+
+function populateSelect(select, titles){
+  select.innerHTML = titles.map(t=>`<option value="${t}">${t}</option>`).join('');
+}
+populateSelect(contentSelect, ALL_TITLES);
+populateSelect(document.getElementById('hybrid-select'), ALL_TITLES);
+
+ALL_GENRES.forEach(g=>{
+  const chip = document.createElement('button');
+  chip.className='chip'; chip.type='button'; chip.textContent=g;
+  chip.addEventListener('click', ()=>{
+    chip.classList.toggle('on');
+    if(activeGenres.has(g)) activeGenres.delete(g); else activeGenres.add(g);
+    const filtered = activeGenres.size
+      ? ALL_TITLES.filter(t=>MOVIES[t].genres.some(gg=>activeGenres.has(gg)))
+      : ALL_TITLES;
+    populateSelect(contentSelect, filtered.length?filtered:ALL_TITLES);
+  });
+  genreChips.appendChild(chip);
+});
+
+function renderContentResults(title){
+  const results = contentRecommend(title, 6);
+  if(!results.length || results.every(r=>r.score===0)){
+    contentResults.innerHTML = `<div class="empty">No strong genre overlap found for “${title}” — try another film.</div>`;
+    return;
+  }
+  contentResults.innerHTML = results.map(r=>filmCard({
+    title:r.title,
+    pct: Math.round(r.score*100),
+    meterClass:'',
+    why: `Shares ${r.shared.length} genre${r.shared.length===1?'':'s'} with ${title}: ${r.shared.join(', ')||'—'}`,
+    sharedGenres: r.shared
+  })).join('');
+  animateMeters(contentResults);
+}
+document.getElementById('content-btn').addEventListener('click', ()=>renderContentResults(contentSelect.value));
+document.getElementById('content-surprise').addEventListener('click', ()=>{
+  const opts = contentSelect.options;
+  const pick = opts[Math.floor(Math.random()*opts.length)].value;
+  contentSelect.value = pick;
+  renderContentResults(pick);
+});
+renderContentResults(contentSelect.value);
+
+/* =========================================================================
+   COLLABORATIVE PANEL
+   ========================================================================= */
+const rateList = document.getElementById('rate-list');
+const myRatings = {};
+const rateCountEl = document.getElementById('rate-count');
+
+ALL_TITLES.forEach(title=>{
+  const row = document.createElement('div');
+  row.className='rate-row';
+  row.innerHTML = `
+    <div><span class="rname">${title}</span><span class="rgenres">${MOVIES[title].genres.join(' · ')}</span></div>
+    <div class="frames" data-title="${title}">
+      ${[1,2,3,4,5].map(n=>`<button type="button" class="frame" data-n="${n}" aria-label="Rate ${title} ${n} of 5"></button>`).join('')}
+    </div>`;
+  rateList.appendChild(row);
+});
+
+rateList.addEventListener('click', (e)=>{
+  const btn = e.target.closest('.frame');
+  if(!btn) return;
+  const wrap = btn.closest('.frames');
+  const title = wrap.dataset.title;
+  const n = Number(btn.dataset.n);
+  // toggle off if clicking the same top rating again
+  if(myRatings[title] === n){
+    delete myRatings[title];
+  } else {
+    myRatings[title] = n;
+  }
+  wrap.querySelectorAll('.frame').forEach(f=>{
+    f.classList.toggle('on', myRatings[title] && Number(f.dataset.n) <= myRatings[title]);
+  });
+  rateCountEl.textContent = `${Object.keys(myRatings).length} rated`;
+});
+
+document.getElementById('collab-reset').addEventListener('click', ()=>{
+  Object.keys(myRatings).forEach(k=>delete myRatings[k]);
+  rateList.querySelectorAll('.frame').forEach(f=>f.classList.remove('on'));
+  rateCountEl.textContent = '0 rated';
+  document.getElementById('collab-results').innerHTML='';
+  document.getElementById('neighbor-strip').innerHTML='';
+});
+
+function renderCollabResults(){
+  const collabResults = document.getElementById('collab-results');
+  const neighborStrip = document.getElementById('neighbor-strip');
+  if(Object.keys(myRatings).length < 3){
+    collabResults.innerHTML = `<div class="empty">Rate at least 3 films above to unlock personalized picks.</div>`;
+    neighborStrip.innerHTML='';
+    return;
+  }
+  const {predictions, neighbors} = collaborativeRecommend(myRatings, 6);
+  neighborStrip.innerHTML = neighbors.length
+    ? `<span style="align-self:center;font-size:12px;color:var(--text-dim);font-family:'IBM Plex Mono',monospace;">closest viewers →</span>` +
+      neighbors.map(n=>`<span class="neighbor">${n.name} · <b>${Math.round(n.sim*100)}%</b> match · ${n.shared} shared</span>`).join('')
+    : '';
+  if(!predictions.length){
+    collabResults.innerHTML = `<div class="empty">Not enough overlap with sample viewers yet — rate a few more films.</div>`;
+    return;
+  }
+  collabResults.innerHTML = predictions.map(p=>filmCard({
+    title:p.title,
+    pct: Math.round(p.score*100),
+    meterClass:'collab',
+    why: `Predicted ${p.rawPredicted.toFixed(1)}/5 · from ${p.supporters} similar viewer${p.supporters===1?'':'s'}`,
+  })).join('');
+  animateMeters(collabResults);
+}
+document.getElementById('collab-btn').addEventListener('click', renderCollabResults);
+
+/* =========================================================================
+   HYBRID PANEL
+   ========================================================================= */
+document.getElementById('hybrid-btn').addEventListener('click', ()=>{
+  const anchor = document.getElementById('hybrid-select').value;
+  const weightContent = Number(document.getElementById('hybrid-weight').value)/100;
+  const note = document.getElementById('hybrid-note');
+  const hybridResults = document.getElementById('hybrid-results');
+
+  const contentScores = {};
+  contentRecommend(anchor, ALL_TITLES.length-1).forEach(r=>contentScores[r.title]=r);
+
+  const haveRatings = Object.keys(myRatings).length >= 3;
+  let collabScores = {};
+  if(haveRatings){
+    collaborativeRecommend(myRatings, ALL_TITLES.length).predictions.forEach(p=>collabScores[p.title]=p);
+  }
+
+  note.textContent = haveRatings
+    ? `Blending ${Math.round(weightContent*100)}% content similarity with ${Math.round((1-weightContent)*100)}% collaborative prediction from your ratings.`
+    : `No ratings found in the Collaborative tab yet — showing content-based results only. Rate a few films to activate the blend.`;
+
+  const candidates = Object.keys(contentScores).filter(t=>t!==anchor && !(t in myRatings));
+  const blended = candidates.map(t=>{
+    const c = contentScores[t] ? contentScores[t].score : 0;
+    const collab = collabScores[t] ? collabScores[t].score : null;
+    const score = haveRatings && collab!==null
+      ? weightContent*c + (1-weightContent)*collab
+      : c;
+    return {title:t, score, shared: contentScores[t]?contentScores[t].shared:[], hasCollab: collab!==null};
+  }).sort((a,b)=>b.score-a.score).slice(0,6);
+
+  hybridResults.innerHTML = blended.map(b=>filmCard({
+    title:b.title,
+    pct: Math.round(b.score*100),
+    meterClass:'hybrid',
+    why: b.hasCollab
+      ? `Blended score · shares ${b.shared.length} genre${b.shared.length===1?'':'s'} + viewer prediction`
+      : `Content-only · shares ${b.shared.length} genre${b.shared.length===1?'':'s'} with ${anchor}`,
+    sharedGenres: b.shared
+  })).join('');
+  animateMeters(hybridResults);
+});
+
+/* =========================================================================
+   MODE SWITCHING
+   ========================================================================= */
+document.querySelectorAll('.switch').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    document.querySelectorAll('.switch').forEach(b=>{b.classList.remove('active'); b.setAttribute('aria-selected','false');});
+    btn.classList.add('active'); btn.setAttribute('aria-selected','true');
+    document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+    document.getElementById('panel-'+btn.dataset.mode).classList.add('active');
+  });
+});
+</script>
+</body>
+</html>
